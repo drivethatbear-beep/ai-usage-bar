@@ -73,14 +73,14 @@ namespace AIUsageBar.UI
     /// </summary>
     internal sealed class BarRenderer : IDisposable
     {
-        public static readonly Color ClaudeColor = AppleStyle.Claude;
-        public static readonly Color CodexColor = AppleStyle.Codex;
+        public static readonly Color ClaudeColor = SeedStyle.Claude;
+        public static readonly Color CodexColor = SeedStyle.Codex;
         public static readonly Color GrokDark = Color.FromArgb(0x1D, 0x1D, 0x1F);
         public static readonly Color GrokLight = Color.FromArgb(0xF5, 0xF5, 0xF7);
-        public static readonly Color PcColor = AppleStyle.Accent;
-        public static readonly Color LowColor = AppleStyle.For(true).Warning;
-        public static readonly Color CriticalColor = AppleStyle.For(true).Critical;
-        public static readonly Color CriticalText = AppleStyle.For(true).Critical;
+        public static readonly Color PcColor = SeedStyle.Accent;
+        public static readonly Color LowColor = SeedStyle.For(true).Warning;
+        public static readonly Color CriticalColor = SeedStyle.For(true).Critical;
+        public static readonly Color CriticalText = SeedStyle.For(true).Critical;
 
         private const float PadX = 6, Ring = 18, RingStroke = 2.8f, Gap = 5, SepPad = 6, SepH = 20, Height = 34;
         private static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(10);
@@ -96,12 +96,12 @@ namespace AIUsageBar.UI
         {
             Dot = Math.Max(1, dot);
             _s = Dot / 4f;
-            _name = AppleStyle.Font(15f * _s, display: false, semibold: false);
-            _num = AppleStyle.Font(15.5f * _s, display: false, semibold: true);
-            _small = AppleStyle.Font(14f * _s, display: false, semibold: false);
-            _ko = AppleStyle.Korean(13.5f * _s, semibold: false);
-            _pcLabel = AppleStyle.Font(12f * _s, display: false, semibold: false);
-            _pcNum = AppleStyle.Font(13f * _s, display: false, semibold: true);
+            _name = SeedStyle.Font(15f * _s, 500);
+            _num = SeedStyle.Font(15.5f * _s, 700);
+            _small = SeedStyle.Font(14f * _s);
+            _ko = SeedStyle.Font(13.5f * _s);
+            _pcLabel = SeedStyle.Font(12f * _s, 500);
+            _pcNum = SeedStyle.Font(13f * _s, 700);
         }
 
         /// <summary>Size level in 25 % steps: 4 = 100 %. An integer so layout fitting can step it down.</summary>
@@ -112,8 +112,10 @@ namespace AIUsageBar.UI
         public bool ShowNames { get; set; } = true;
         /// <summary>Every window's number ("95·58"); false shows only the tightest one, the same value as the ring.</summary>
         public bool ShowAllWindows { get; set; } = true;
+        /// <summary>With <see cref="ShowReset"/>: the reset time under the numbers (two rows) instead of after them.</summary>
+        public bool ResetBelow { get; set; }
 
-        private AppleStyle St => AppleStyle.For(Light);
+        private SeedStyle St => SeedStyle.For(Light);
         public Color Muted => St.Secondary;
         public Color ColorFor(string tag) => St.ServiceColor(tag);
 
@@ -169,23 +171,22 @@ namespace AIUsageBar.UI
         private float PlaceholderW()
         {
             var svc = S(Ring) + S(Gap) + (ShowNames ? Paint.Measure("Cursor", _name).Width + S(Gap) : 0)
-                + Paint.Measure(ShowAllWindows ? "100" + Dot3 + "100" : "100", _num).Width + (ShowReset ? S(Gap) + ResetSlot : 0);
+                + (ShowReset && ResetBelow
+                    ? Math.Max(Paint.Measure(ShowAllWindows ? "100" + Dot3 + "100" : "100", _pcNum).Width, Paint.Measure("00/00", _pcLabel).Width)
+                    : Paint.Measure(ShowAllWindows ? "100" + Dot3 + "100" : "100", _num).Width + (ShowReset ? S(Gap) + ResetSlot : 0));
             var pc = PcBlock(null, 0, 0, new SystemSnapshot { CpuPercent = 100, MemPercent = 100, CpuTempC = 100, GpuUtilPercent = 100, GpuTempC = 100, VramUsedGb = 1, VramTotalGb = 1 });
             return Math.Max(svc, pc);
         }
 
         /// <summary>
-        /// The windows a service shows on the bar: Gemini shows its own 5-hour and weekly pools (Antigravity's
-        /// Claude·GPT pool stays on the card), every other service its first two.
+        /// The windows a service shows on the bar: Gemini shows its Gemini-model weekly limit ("GEM") alone, or the
+        /// 5-hour one ("GEM5") when Antigravity gives no weekly figure (the 5-hour limit and the Claude·GPT pool stay on
+        /// the card); every other service its first two.
         /// </summary>
         internal static List<UsageWindow> BarWindows(ServiceUsage u)
         {
-            if (u.Tag == "GM")
-            {
-                var own = u.Windows.FindAll(w => w.Label != "3P");
-                if (own.Count > 0) return own.GetRange(0, Math.Min(2, own.Count));
-            }
-            return u.Windows.GetRange(0, Math.Min(2, u.Windows.Count));
+            var gem = u.Tag == "GM" ? u.Windows.Find(w => w.Label == "GEM") ?? u.Windows.Find(w => w.Label == "GEM5") : null;
+            return gem != null ? new List<UsageWindow> { gem } : u.Windows.GetRange(0, Math.Min(2, u.Windows.Count));
         }
 
         /// <summary>One service. Measures when <paramref name="g"/> is null, draws otherwise; returns the width.</summary>
@@ -212,7 +213,7 @@ namespace AIUsageBar.UI
                 // tint of the same colour so a service without data is still recognisable.
                 var svc = st.ServiceColor(u.Tag);
                 var arc = sev == Severity.Critical ? (blink ? st.Critical : Color.Transparent) : svc;
-                AppleStyle.Ring(g, rect, S(RingStroke), tight?.RemainingAt(now) ?? 0, Dim(arc), Dim(Color.FromArgb(70, svc)));
+                SeedStyle.Ring(g, rect, S(RingStroke), tight?.RemainingAt(now) ?? 0, Dim(arc), Dim(Color.FromArgb(70, svc)));
             }
             var x = x0 + S(Ring) + S(Gap);
 
@@ -225,28 +226,51 @@ namespace AIUsageBar.UI
                 x += Text(g, u.Detail("WEEK"), _num, Dim(st.Label), x, mid);
             else if (windows.Count == 0)
                 x += Text(g, "—", _small, Dim(st.Secondary), x, mid);
-            else
+            else if (ShowReset && ResetBelow)
             {
-                var digits = Paint.Measure("00", _num).Width;
-                for (var i = 0; i < windows.Count; i++)
-                {
-                    if (i > 0) x += Text(g, Dot3, _num, Dim(st.Secondary), x, mid);
-                    var w = windows[i];
-                    var num = Math.Round(w.RemainingAt(now)).ToString("0", CultureInfo.InvariantCulture);
-                    x += Math.Max(digits, Text(g, num, _num, Dim(st.StateColor(w.SeverityAt(now), st.Label)), x, mid));
-                }
+                // Two short rows like the PC block: the numbers over the next reset, so the reset costs no width.
+                var top = mid - S(8.5f);
+                var nums = Numbers(g, windows, now, x, top, _pcNum, Dim);
+                var next = NextReset(windows, now);
+                var reset = Math.Max(Paint.Measure("00:00", _pcLabel).Width, Paint.Measure("00/00", _pcLabel).Width);
+                if (next.HasValue) Text(g, Fmt.ResetShort(next.Value, now), _pcLabel, Dim(st.Secondary), x, mid + S(8.5f));
+                return x + Math.Max(nums, reset) - x0;
             }
+            else
+                x += Numbers(g, windows, now, x, mid, _num, Dim);
 
-            if (ShowReset)
+            if (ShowReset && !ResetBelow)
             {
-                DateTimeOffset? next = null;
-                foreach (var w in windows)
-                    if (w.ResetsAt.HasValue && w.ResetsAt.Value > now && (next == null || w.ResetsAt.Value < next)) next = w.ResetsAt;
+                var next = NextReset(windows, now);
                 x += S(Gap);
                 if (next.HasValue) Text(g, Fmt.ResetShort(next.Value, now), _small, Dim(st.Secondary), x, mid);
                 x += ResetSlot;
             }
             return x - x0;
+        }
+
+        /// <summary>"95 · 58" at <paramref name="y"/>; returns its width.</summary>
+        private float Numbers(Graphics g, List<UsageWindow> windows, DateTimeOffset now, float x0, float y, Font font, Func<Color, Color> dim)
+        {
+            var st = St;
+            var x = x0;
+            var digits = Paint.Measure("00", font).Width;
+            for (var i = 0; i < windows.Count; i++)
+            {
+                if (i > 0) x += Text(g, Dot3, font, dim(st.Secondary), x, y);
+                var w = windows[i];
+                var num = Math.Round(w.RemainingAt(now)).ToString("0", CultureInfo.InvariantCulture);
+                x += Math.Max(digits, Text(g, num, font, dim(st.StateColor(w.SeverityAt(now), st.Label)), x, y));
+            }
+            return x - x0;
+        }
+
+        private static DateTimeOffset? NextReset(List<UsageWindow> windows, DateTimeOffset now)
+        {
+            DateTimeOffset? next = null;
+            foreach (var w in windows)
+                if (w.ResetsAt.HasValue && w.ResetsAt.Value > now && (next == null || w.ResetsAt.Value < next)) next = w.ResetsAt;
+            return next;
         }
 
         /// <summary>

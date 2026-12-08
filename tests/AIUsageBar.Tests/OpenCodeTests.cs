@@ -125,7 +125,7 @@ namespace AIUsageBar.Tests
         [Fact]
         public void OpenCode_Has_Its_Own_Colour()
         {
-            var st = AppleStyle.For(true);
+            var st = SeedStyle.For(true);
             var oc = st.ServiceColor("OC");
             foreach (var other in new[] { "CL", "CX", "GK", "GM", "KM", "PC" })
                 Assert.NotEqual(st.ServiceColor(other), oc);

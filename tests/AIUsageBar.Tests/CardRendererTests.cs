@@ -75,12 +75,12 @@ namespace AIUsageBar.Tests
             using (var dark = new CardRenderer(1f, false) { Backdrop = true })
             using (var bmp = Render(dark, list))
             {
-                Assert.True(Count(bmp, AppleStyle.For(false).Label) > 0);
-                Assert.Equal(0, Count(bmp, AppleStyle.For(true).Label));
+                Assert.True(Count(bmp, SeedStyle.For(false).Label) > 0);
+                Assert.Equal(0, Count(bmp, SeedStyle.For(true).Label));
             }
             using (var light = new CardRenderer(1f, true) { Backdrop = true })
             using (var bmp = Render(light, list))
-                Assert.True(Count(bmp, AppleStyle.For(true).Label) > 0);
+                Assert.True(Count(bmp, SeedStyle.For(true).Label) > 0);
         }
 
         [Fact]
@@ -88,7 +88,7 @@ namespace AIUsageBar.Tests
         {
             using (var r = new CardRenderer(1f, true) { Backdrop = true })
             using (var bmp = Render(r, new List<CardSection> { Section("CL", "Claude", 1), Section("GK", "Grok", 0, notice: "CLI에서 다시 로그인하세요") }))
-                Assert.True(Count(bmp, AppleStyle.Claude) > 20);
+                Assert.True(Count(bmp, SeedStyle.Claude) > 20);
         }
 
         [Fact]
@@ -97,9 +97,9 @@ namespace AIUsageBar.Tests
             using (var r = new CardRenderer(1f, true) { Backdrop = true })
             {
                 using (var without = Render(r, new List<CardSection> { Section("CL", "Claude", 1) }))
-                    Assert.Equal(0, Count(without, AppleStyle.Accent));
+                    Assert.Equal(0, Count(without, SeedStyle.Accent));
                 using (var with = Render(r, new List<CardSection> { Section("CL", "Claude", 1), Pc() }))
-                    Assert.True(Count(with, AppleStyle.Accent) > 20);
+                    Assert.True(Count(with, SeedStyle.Accent) > 20);
             }
         }
 

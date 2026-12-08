@@ -16,6 +16,18 @@ namespace AIUsageBar.UI
     {
         private static readonly string[] Order = { "CL", "CX", "GK", "GM", "KM", "OC" };
 
+        /// <summary>What the "표시할 서비스" menu toggles, in bar order; Pc is the PC block (no provider).</summary>
+        private static readonly (string Label, bool Pc, Func<Settings, bool> Get, Action<Settings, bool> Set)[] Shown =
+        {
+            ("Claude", false, s => s.ShowClaude, (s, v) => s.ShowClaude = v),
+            ("Codex", false, s => s.ShowCodex, (s, v) => s.ShowCodex = v),
+            ("Grok · Cursor", false, s => s.ShowGrok, (s, v) => s.ShowGrok = v),
+            ("Gemini", false, s => s.ShowGemini, (s, v) => s.ShowGemini = v),
+            ("Kimi", false, s => s.ShowKimi, (s, v) => s.ShowKimi = v),
+            ("OpenCode Go", false, s => s.ShowOpenCode, (s, v) => s.ShowOpenCode = v),
+            ("PC 상태", true, s => s.ShowSystem, (s, v) => s.ShowSystem = v),
+        };
+
         private readonly Control _ui = new Control();
         private readonly Dictionary<string, ServiceUsage> _data = new Dictionary<string, ServiceUsage>();
         private readonly KimiAuth _kimiAuth = new KimiAuth();
@@ -55,6 +67,17 @@ namespace AIUsageBar.UI
                 _data[t] = new ServiceUsage { Tag = t, Service = CardContent.NameFor(t), Status = ServiceStatus.Error, Error = "LOADING" };
 
             _menu.Items.Add("지금 새로고침", null, async (s, e) => await _scheduler.RefreshNowAsync());
+            var shownMenu = new ToolStripMenuItem("표시할 서비스");
+            foreach (var svc in Shown)
+            {
+                var entry = svc;
+                var item = new ToolStripMenuItem(entry.Label);
+                item.Click += (s, e) => item.Checked = ToggleShown(entry.Pc, entry.Get, entry.Set);
+                shownMenu.DropDownItems.Add(item);
+            }
+            // Stay open after a click so several services can be switched in one go.
+            shownMenu.DropDown.Closing += (s, e) => { if (e.CloseReason == ToolStripDropDownCloseReason.ItemClicked) e.Cancel = true; };
+            _menu.Items.Add(shownMenu);
             _menu.Items.Add("설정...", null, (s, e) => OpenSettings());
             _pinItem = new ToolStripMenuItem("바탕화면에 카드 띄우기", null, (s, e) => SetPinned(!_settings.PinCardOnDesktop));
             _menu.Items.Add(_pinItem);
@@ -66,6 +89,8 @@ namespace AIUsageBar.UI
             {
                 _startupItem.Checked = SafeStartupEnabled();
                 _pinItem.Checked = _settings.PinCardOnDesktop;
+                for (var i = 0; i < Shown.Length; i++)
+                    ((ToolStripMenuItem)shownMenu.DropDownItems[i]).Checked = Shown[i].Get(_settings);
             };
 
             _deskTopItem = new ToolStripMenuItem("항상 위에 표시", null, (s, e) =>
@@ -99,6 +124,8 @@ namespace AIUsageBar.UI
                 _deskMenu.Show(p);
                 Native.SetForegroundWindow(_deskMenu.Handle);
             };
+            SeedMenuRenderer.Apply(_menu);
+            SeedMenuRenderer.Apply(_deskMenu);
             _desk.ScaleRequested += delta => SetCardScale(DesktopCard.StepScale(_settings.DesktopCardScale, delta));
             _desk.Moved += p =>
             {
@@ -216,25 +243,27 @@ namespace AIUsageBar.UI
                 var reset = _settings.ShowResetOnBar;
                 var names = true;
                 var all = true;
+                var below = false;
                 if (tb.Horizontal && tb.IconsLeft != int.MaxValue)
                 {
                     // Never run into the centered Start button / app icons; re-fitted every 2 s as icons move.
                     var items = VisibleItems();
                     var pc = SystemForLayout();
                     var maxWidth = tb.IconsLeft - tb.Bounds.X - TaskbarAttacher.Margin * 3;
-                    var fit = BarLayout.Fit(dot, reset, (d, r, n, a) =>
+                    var fit = BarLayout.Fit(dot, reset, (d, r, n, a, b) =>
                     {
-                        using (var probe = new BarRenderer(d) { ShowReset = r, ShowNames = n, ShowAllWindows = a }) return probe.MeasureBar(items, pc).Width;
+                        using (var probe = new BarRenderer(d) { ShowReset = r, ShowNames = n, ShowAllWindows = a, ResetBelow = b }) return probe.MeasureBar(items, pc).Width;
                     }, maxWidth, BarRenderer.Level100);
                     dot = fit.Level;
                     reset = fit.Reset;
                     names = fit.Names;
                     all = fit.AllWindows;
+                    below = fit.ResetBelow;
                 }
-                if (_bar.Renderer.Dot != dot || _light != light || _bar.Renderer.ShowReset != reset || _bar.Renderer.ShowNames != names || _bar.Renderer.ShowAllWindows != all)
+                if (_bar.Renderer.Dot != dot || _light != light || _bar.Renderer.ShowReset != reset || _bar.Renderer.ShowNames != names || _bar.Renderer.ShowAllWindows != all || _bar.Renderer.ResetBelow != below)
                 {
                     var old = _bar.Renderer;
-                    _bar.Renderer = new BarRenderer(dot) { Light = light, ShowReset = reset, ShowNames = names, ShowAllWindows = all };
+                    _bar.Renderer = new BarRenderer(dot) { Light = light, ShowReset = reset, ShowNames = names, ShowAllWindows = all, ResetBelow = below };
                     old.Dispose();
                     _light = light;
                 }
@@ -399,16 +428,32 @@ namespace AIUsageBar.UI
                 {
                     Program.Log(ex);
                 }
-                if (!_settings.ShowSystem) _pc = _pcWidest = null;
-                else if (_pc == null) SampleSystem();
-                if (old.ShowClaude != _settings.ShowClaude || old.ShowCodex != _settings.ShowCodex || old.ShowGrok != _settings.ShowGrok || old.ShowGemini != _settings.ShowGemini || old.ShowKimi != _settings.ShowKimi || old.ShowOpenCode != _settings.ShowOpenCode)
-                    StartScheduler();
-                else if (old.GrokWeeklyBudgetUsd != _settings.GrokWeeklyBudgetUsd)
+                var services = old.ShowClaude != _settings.ShowClaude || old.ShowCodex != _settings.ShowCodex || old.ShowGrok != _settings.ShowGrok || old.ShowGemini != _settings.ShowGemini || old.ShowKimi != _settings.ShowKimi || old.ShowOpenCode != _settings.ShowOpenCode;
+                if (!services && old.GrokWeeklyBudgetUsd != _settings.GrokWeeklyBudgetUsd)
                     _ = _scheduler.RefreshNowAsync();
-                EnsureBar();
-                RefreshPopup();
-                UpdateDesktopCard();
+                ApplyShown(services);
             }
+        }
+
+        /// <summary>Flips one service from the right-click menu, saves, and returns its new state.</summary>
+        private bool ToggleShown(bool pc, Func<Settings, bool> get, Action<Settings, bool> set)
+        {
+            var on = !get(_settings);
+            set(_settings, on);
+            SaveSettings();
+            ApplyShown(servicesChanged: !pc);
+            return on;
+        }
+
+        /// <summary>After the shown services change: restarts the providers if needed and re-lays out everything.</summary>
+        private void ApplyShown(bool servicesChanged)
+        {
+            if (!_settings.ShowSystem) _pc = _pcWidest = null;
+            else if (_pc == null) SampleSystem();
+            if (servicesChanged) StartScheduler();
+            EnsureBar();
+            RefreshPopup();
+            UpdateDesktopCard();
         }
 
         protected override void ExitThreadCore()

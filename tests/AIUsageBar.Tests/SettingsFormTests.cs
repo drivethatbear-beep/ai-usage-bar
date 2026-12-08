@@ -50,5 +50,23 @@ namespace AIUsageBar.Tests
                 Assert.Equal(12, r.DesktopCardY);
             }
         }
+
+        [Fact]
+        public void Every_Service_Has_A_Switch_Mapped_To_Settings()
+        {
+            using (var f = new SettingsForm(new Settings()))
+            {
+                foreach (var name in new[] { "Claude", "Grok", "Gemini", "Kimi", "OpenCode", "PC 상태" })
+                    Find<CheckBox>(f, c => c.Text.StartsWith(name)).Checked = false;
+                var r = f.BuildResult();
+                Assert.False(r.ShowClaude);
+                Assert.True(r.ShowCodex);
+                Assert.False(r.ShowGrok);
+                Assert.False(r.ShowGemini);
+                Assert.False(r.ShowKimi);
+                Assert.False(r.ShowOpenCode);
+                Assert.False(r.ShowSystem);
+            }
+        }
     }
 }

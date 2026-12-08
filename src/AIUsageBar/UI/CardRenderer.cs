@@ -7,7 +7,7 @@ using AIUsageBar.Core;
 namespace AIUsageBar.UI
 {
     /// <summary>
-    /// Draws the detail card in macOS Control Center style: a header, then one rounded module per service
+    /// Draws the detail card in SEED Design style (grey basement, white modules): a header, then one rounded module per service
     /// (letter chip, name, plan; per limit a big remaining number, countdown, thin bar and reset date) and the PC
     /// as three small modules (CPU ring, memory ring, temperature). With <see cref="Backdrop"/> the window's
     /// Acrylic shows through and nothing is drawn outside the modules; without it (layered fallback) the card
@@ -15,26 +15,26 @@ namespace AIUsageBar.UI
     /// </summary>
     internal sealed class CardRenderer : IDisposable
     {
-        private const float Shadow = 16, Width = 380, Pad = 12, Radius = 22, ModRadius = 16, ModPadX = 14, ModPadY = 12,
+        private const float Shadow = 16, Width = 380, Pad = 12, Radius = 24, ModRadius = 16, ModPadX = 14, ModPadY = 12,
             ModGap = 8, Chip = 26, BarH = 6, MiniRing = 44, MiniStroke = 4.5f;
 
         private readonly float _s;
-        private readonly AppleStyle _st;
+        private readonly SeedStyle _st;
         private readonly Font _title, _updated, _name, _plan, _chip, _big, _caption, _small, _miniValue;
 
         public CardRenderer(float scale, bool light)
         {
             _s = Math.Max(0.5f, scale);
-            _st = AppleStyle.For(light);
-            _title = AppleStyle.Korean(17.5f * _s, semibold: true);
-            _updated = AppleStyle.Korean(14f * _s, semibold: false);
-            _name = AppleStyle.Font(15.5f * _s, display: false, semibold: true);
-            _plan = AppleStyle.Font(14f * _s, display: false, semibold: false);
-            _chip = AppleStyle.Font(13.5f * _s, display: false, semibold: true);
-            _big = AppleStyle.Font(31f * _s, display: true, semibold: true);
-            _caption = AppleStyle.Korean(14f * _s, semibold: false);
-            _small = AppleStyle.Korean(14f * _s, semibold: false);
-            _miniValue = AppleStyle.Font(18f * _s, display: true, semibold: true);
+            _st = SeedStyle.For(light);
+            _title = SeedStyle.Font(18f * _s, 700);
+            _updated = SeedStyle.Font(14f * _s);
+            _name = SeedStyle.Font(15.5f * _s, 700);
+            _plan = SeedStyle.Font(14f * _s);
+            _chip = SeedStyle.Font(13.5f * _s, 700);
+            _big = SeedStyle.Font(31f * _s, 700);
+            _caption = SeedStyle.Font(14f * _s);
+            _small = SeedStyle.Font(14f * _s);
+            _miniValue = SeedStyle.Font(18f * _s, 700);
         }
 
         /// <summary>True when the window supplies the frosted background, rounded corners and shadow.</summary>
@@ -112,7 +112,7 @@ namespace AIUsageBar.UI
 
             // Header: chip, name, plan.
             var chip = new RectangleF(l, y, S(Chip), S(Chip));
-            if (g != null) AppleStyle.Chip(g, chip, svc, Letter(s.Tag), _chip);
+            if (g != null) SeedStyle.Chip(g, chip, svc, Letter(s.Tag), _chip);
             var ns = Paint.Measure(s.Name, _name);
             DrawText(g, s.Name, _name, _st.Label, l + S(Chip) + S(8), y + (S(Chip) - ns.Height) / 2);
             if (!string.IsNullOrEmpty(s.Plan))
@@ -142,7 +142,7 @@ namespace AIUsageBar.UI
                 y += big.Height * 0.92f + S(4);
 
                 if (g != null)
-                    AppleStyle.Bar(g, new RectangleF(l, y, r - l, S(BarH)), row.Remaining / 100, _st.StateColor(row.Severity, svc), _st.Track);
+                    SeedStyle.Bar(g, new RectangleF(l, y, r - l, S(BarH)), row.Remaining / 100, _st.StateColor(row.Severity, svc), _st.Track);
                 y += S(BarH);
                 if (!string.IsNullOrEmpty(row.ResetText))
                 {
@@ -217,7 +217,7 @@ namespace AIUsageBar.UI
         {
             var cx = box.X + box.Width / 2;
             var ring = new RectangleF(cx - S(MiniRing) / 2, box.Y + S(ModPadY), S(MiniRing), S(MiniRing));
-            AppleStyle.Ring(g, ring, S(MiniStroke), used, arc, _st.Track);
+            SeedStyle.Ring(g, ring, S(MiniStroke), used, arc, _st.Track);
             MiniLabels(g, box, ring.Bottom, value, label, labelColor);
         }
 

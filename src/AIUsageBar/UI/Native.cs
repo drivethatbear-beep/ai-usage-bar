@@ -150,6 +150,17 @@ namespace AIUsageBar.UI
 
         public const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20, DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWA_SYSTEMBACKDROP_TYPE = 38;
 
+        /// <summary>Windows 11: small rounded corners for a popup menu (no-op elsewhere).</summary>
+        public static void RoundSmallCorners(IntPtr hwnd)
+        {
+            try
+            {
+                var round = 3; // DWMWCP_ROUNDSMALL
+                DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref round, 4);
+            }
+            catch (Exception ex) when (ex is DllNotFoundException || ex is EntryPointNotFoundException) { }
+        }
+
         /// <summary>Windows 11 22H2+: transient-window Acrylic, rounded corners, theme-matched frame.</summary>
         public static bool TrySystemBackdrop(IntPtr hwnd, bool dark)
         {

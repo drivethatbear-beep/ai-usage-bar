@@ -136,7 +136,7 @@ namespace AIUsageBar.Tests
         [Fact]
         public void Kimi_Has_Its_Own_Colour()
         {
-            var st = AppleStyle.For(true);
+            var st = SeedStyle.For(true);
             var kimi = st.ServiceColor("KM");
             foreach (var other in new[] { "CL", "CX", "GK", "GM", "OC", "PC" })
                 Assert.NotEqual(st.ServiceColor(other), kimi);

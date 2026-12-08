@@ -17,8 +17,9 @@ namespace AIUsageBar.Providers
 {
     /// <summary>
     /// Gemini quota as shown in Google Antigravity: asks Antigravity's own language server on 127.0.0.1 for the
-    /// user status (the same call its model picker uses), and falls back to <c>agy -p "/usage" --output-format json</c>
-    /// when the desktop app is closed so CLI-only sessions stay up to date.
+    /// user status (plan, per-model 5-hour quota) and the quota summary (weekly and 5-hour limit per model pool, as on
+    /// its settings page), and falls back to <c>agy usage --json</c> when the desktop app is closed so CLI-only
+    /// sessions stay up to date.
     /// </summary>
     internal sealed class GeminiProvider : IUsageProvider
     {
@@ -77,27 +78,22 @@ namespace AIUsageBar.Providers
                 {
                     try
                     {
-                        var (sumStatus, sumBody) = await PostAsync(port, ep.Csrf, SummaryPath, ct).ConfigureAwait(false);
-                        var summaryUsage = sumStatus >= 200 && sumStatus <= 299
-                            ? GeminiParser.ParseSummary(sumBody, _lastPlan, DateTimeOffset.Now)
-                            : null;
-                        if (summaryUsage != null && _lastPlan != null) return summaryUsage;
-
-                        var (status, body) = await PostAsync(port, ep.Csrf, Path_, ct).ConfigureAwait(false);
-                        if (status < 200 || status > 299)
+                        using (var req = Post(port, Path_, ep.Csrf))
+                        using (var resp = await _http.SendAsync(req, ct).ConfigureAwait(false))
                         {
-                            if (summaryUsage != null) return summaryUsage;
-                            failure = Io.Failure("Gemini", Tag, status);
-                            continue; // the other port is the extension server
+                            var status = (int)resp.StatusCode;
+                            if (status < 200 || status > 299)
+                            {
+                                failure = Io.Failure("Gemini", Tag, status);
+                                continue; // the other port is the extension server
+                            }
+                            var body = resp.Content == null ? "" : await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                            var u = GeminiParser.Parse(body, DateTimeOffset.Now);
+                            if (!string.IsNullOrEmpty(u.Plan)) _lastPlan = u.Plan;
+                            var summary = await SummaryAsync(port, ep.Csrf, ct).ConfigureAwait(false);
+                            if (summary.Count > 0) u.Windows = summary;
+                            return u;
                         }
-                        var statusUsage = GeminiParser.Parse(body, DateTimeOffset.Now);
-                        if (!string.IsNullOrEmpty(statusUsage.Plan)) _lastPlan = statusUsage.Plan;
-                        if (summaryUsage != null)
-                        {
-                            summaryUsage.Plan = _lastPlan;
-                            return summaryUsage;
-                        }
-                        return statusUsage;
                     }
                     catch (Exception ex) when (ex is HttpRequestException || ex is TaskCanceledException || ex is FormatException)
                     {
@@ -113,21 +109,6 @@ namespace AIUsageBar.Providers
             return _installed()
                 ? new ServiceUsage { Service = "Gemini", Tag = Tag, Status = ServiceStatus.Error, Error = "NOT RUNNING" }
                 : new ServiceUsage { Service = "Gemini", Tag = Tag, Status = ServiceStatus.NotInstalled };
-        }
-
-        private async Task<(int status, string body)> PostAsync(int port, string csrf, string path, CancellationToken ct)
-        {
-            using (var req = new HttpRequestMessage(HttpMethod.Post, "https://127.0.0.1:" + port + path))
-            {
-                req.Headers.TryAddWithoutValidation("X-Codeium-Csrf-Token", csrf);
-                req.Headers.TryAddWithoutValidation("Connect-Protocol-Version", "1");
-                req.Content = new StringContent(Body, Encoding.UTF8, "application/json");
-                using (var resp = await _http.SendAsync(req, ct).ConfigureAwait(false))
-                {
-                    var body = resp.Content == null ? "" : await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
-                    return ((int)resp.StatusCode, body);
-                }
-            }
         }
 
         private async Task<ServiceUsage> FromCliAsync(CancellationToken ct)
@@ -150,6 +131,37 @@ namespace AIUsageBar.Providers
             {
                 return null;
             }
+        }
+
+        /// <summary>
+        /// Weekly and 5-hour limit per pool. Empty when this Antigravity cannot tell; the 5-hour quota from the user
+        /// status then stays.
+        /// </summary>
+        private async Task<List<UsageWindow>> SummaryAsync(int port, string csrf, CancellationToken ct)
+        {
+            try
+            {
+                using (var req = Post(port, SummaryPath, csrf))
+                using (var resp = await _http.SendAsync(req, ct).ConfigureAwait(false))
+                {
+                    var status = (int)resp.StatusCode;
+                    if (status < 200 || status > 299 || resp.Content == null) return new List<UsageWindow>();
+                    return GeminiParser.ParseSummary(await resp.Content.ReadAsStringAsync().ConfigureAwait(false));
+                }
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested && (ex is HttpRequestException || ex is TaskCanceledException || ex is FormatException))
+            {
+                return new List<UsageWindow>();
+            }
+        }
+
+        private static HttpRequestMessage Post(int port, string path, string csrf)
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, "https://127.0.0.1:" + port + path);
+            req.Headers.TryAddWithoutValidation("X-Codeium-Csrf-Token", csrf);
+            req.Headers.TryAddWithoutValidation("Connect-Protocol-Version", "1");
+            req.Content = new StringContent(Body, Encoding.UTF8, "application/json");
+            return req;
         }
     }
 
@@ -302,7 +314,7 @@ namespace AIUsageBar.Providers
         }
     }
 
-    /// <summary>Queries Antigravity CLI (<c>agy -p "/usage" --output-format json</c>, zero tokens) when desktop Antigravity is closed.</summary>
+    /// <summary>Queries Antigravity CLI (<c>agy usage --json</c>, zero tokens) when desktop Antigravity is closed.</summary>
     internal static class AntigravityCli
     {
         private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
@@ -332,7 +344,14 @@ namespace AIUsageBar.Providers
         {
             var exe = ExePath();
             if (exe == null) return null;
-            using (var p = Process.Start(new ProcessStartInfo(exe, "-p \"/usage\" --output-format json")
+            var output = await RunAsync(exe, "usage --json", ct).ConfigureAwait(false);
+            if (!string.IsNullOrEmpty(output) && output.TrimStart().StartsWith("{", StringComparison.Ordinal)) return output;
+            return await RunAsync(exe, "-p \"/usage\" --output-format json", ct).ConfigureAwait(false);
+        }
+
+        private static async Task<string> RunAsync(string exe, string args, CancellationToken ct)
+        {
+            using (var p = Process.Start(new ProcessStartInfo(exe, args)
             {
                 WorkingDirectory = Io.DefaultHome,
                 UseShellExecute = false,

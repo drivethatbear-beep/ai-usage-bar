@@ -1,6 +1,6 @@
 # AI Usage Bar
 
-Windows 작업표시줄 맨 왼쪽에 **Claude · Codex · Grok·Cursor · Gemini · Kimi · OpenCode Go 잔여 사용량**과 **이 PC의 CPU·메모리·그래픽카드(GPU·VRAM)·온도**를 macOS 메뉴 막대처럼 깔끔하게 상시 표시합니다. 마우스를 올리면 제어 센터 스타일의 반투명(Acrylic) 상세 카드가 열립니다.
+Windows 작업표시줄 맨 왼쪽에 **Claude · Codex · Grok·Cursor · Gemini · Kimi · OpenCode Go 잔여 사용량**과 **이 PC의 CPU·메모리·그래픽카드(GPU·VRAM)·온도**를 깔끔하게 상시 표시합니다. 마우스를 올리면 상세 카드가 열립니다. 화면은 당근 SEED 디자인 시스템(색·Pretendard 서체·모서리)을 따릅니다.
 
 ```
 ● Claude  ━━━━━━━──  66% 20:09  │  ● Codex  ━━━━━━━━━─  88% 10/7  │  ● Grok  ━━━━━━━━━─  94% 10/7
@@ -32,18 +32,19 @@ Windows 작업표시줄 맨 왼쪽에 **Claude · Codex · Grok·Cursor · Gemin
 |---|---|
 | 고리 색 | 서비스: Claude 주황 · Codex 초록 · Grok·Cursor 검정(다크 모드 흰색) · Gemini 하늘색 · Kimi 분홍 · OpenCode 주황, 파란 `CPU`·`RAM`은 이 PC |
 | 고리 | 가장 빠듯한 한도의 **남은** 양 |
-| `89 · 30` | 한도별 **남은** % (Claude · Gemini는 5시간 · 주간, Kimi는 5시간 · 월간, OpenCode Go는 5시간 · 주간(월간은 상세 카드), Codex·Grok은 주간) |
+| `89 · 30` | 한도별 **남은** % (Claude는 5시간 · 주간, Gemini는 Gemini 모델 주간 한도 한 개, Kimi는 5시간 · 월간, OpenCode Go는 5시간 · 주간(월간은 상세 카드), Codex·Grok은 주간) |
 | `20:09` / `10/7` | 리셋 시각 (24시간 이내면 시:분, 아니면 월/일) |
-| 주황색 숫자 | 남은 양 20% 이하 |
+| 노란색 숫자 | 남은 양 20% 이하 |
 | 빨간색(고리 깜빡임) | 남은 양 5% 미만 |
 | 흐린 색 | 10분 넘게 갱신 실패 (마지막 값 표시 중) |
 | `로그인 필요` | CLI에서 다시 로그인 필요 |
 
 - **마우스를 올리면** 상세 카드: 요금제, 서비스별 남은 %와 막대, 초기화 날짜·시각과 남은 시간, Codex 크레딧, Grok API 환산 금액·오늘 토큰
-- 작업표시줄에 공간이 모자라면 글자 크기를 먼저 지킵니다: 서비스 이름을 숨기고(색 고리만) → 리셋 시각을 숨기고 → 그래도 모자랄 때만 100%까지 25%씩 줄입니다. 상세 카드에는 항상 모두 표시됩니다
+- 작업표시줄에 공간이 모자라면 글자 크기를 먼저 지킵니다: 서비스 이름을 숨기고(색 고리만) → 리셋 시각을 숫자 아래 작은 글씨로 옮기고 → 한도별 숫자를 가장 빠듯한 하나로 줄이고 → 리셋 시각을 숨기고 → 그래도 모자랄 때만 100%까지 25%씩 줄입니다. 상세 카드에는 항상 모두 표시됩니다
 - 상세 카드와 바탕화면 카드는 Windows 11에서 진짜 흐림(Acrylic) 배경을 씁니다. 지원하지 않는 Windows에서는 같은 모양의 불투명 카드로 표시됩니다
 - **왼쪽 클릭**: 상세 패널 고정 / 해제
-- **오른쪽 클릭**: 지금 새로고침 · 설정 · Windows 시작 시 실행 · 종료
+- **오른쪽 클릭**: 지금 새로고침 · **표시할 서비스**(Claude·Codex·Grok·Cursor·Gemini·Kimi·OpenCode Go·PC 상태를 바로 켜고 끔, 여러 개를 연달아 고를 수 있게 메뉴가 열린 채로 유지) · 설정 · 바탕화면에 카드 띄우기 · Windows 시작 시 실행 · 종료
+- 끈 서비스는 작업표시줄·상세 카드·바탕화면 카드에서 빠지고 조회도 멈춥니다
 
 ## 바탕화면 카드 (위젯)
 
@@ -54,7 +55,7 @@ Windows 작업표시줄 맨 왼쪽에 **Claude · Codex · Grok·Cursor · Gemin
 
 ## PC 상태
 
-- `PC` 블록: CPU 점유율과 메모리 사용률(사용 중 %), 2초마다 갱신. 80% 이상 주황, 95% 이상 빨강
+- `PC` 블록: CPU 점유율과 메모리 사용률(사용 중 %), 2초마다 갱신. 80% 이상 노랑, 95% 이상 빨강
 - 그래픽카드: NVIDIA GPU가 있으면 GPU 사용률과 그래픽 메모리(VRAM) 사용률을 옆 칸에 표시합니다(`GPU 10%·49°` / `VRAM 33%`). 상세 카드에는 GB 수치와 모델명이 나옵니다. NVIDIA가 아닌 그래픽카드는 표시하지 않습니다.
 - 온도: NVIDIA GPU 온도는 드라이버의 NVML로 읽습니다(`GPU 46°`). CPU 온도는 Windows가 열 센서(ACPI)를 제공하는 PC(주로 노트북)에서만 표시됩니다. 데스크톱 CPU 온도는 관리자 권한 드라이버가 필요해 지원하지 않습니다.
 
@@ -71,13 +72,14 @@ Windows 작업표시줄 맨 왼쪽에 **Claude · Codex · Grok·Cursor · Gemin
 
 ## Gemini 표시에 대해
 
-- 작업표시줄에는 Gemini 모델의 **5시간 · 주간 한도 남은 %** 두 개와 다음 리셋 시각을 표시합니다.
-- 상세 카드에는 Gemini 모델(5시간 · 주간)과 Claude·GPT 모델(Antigravity 안의 다른 회사 모델) 한도를 따로 보여 줍니다.
-- 이 PC에서 실행 중인 Antigravity 로컬 서버(`127.0.0.1`, hub 데몬 포함)에 먼저 물어보고, 데스크톱 앱이 꺼져 있으면 로컬 `agy` CLI(`agy -p "/usage" --output-format json`, 토큰 소모 0)로 조회합니다.
+- 작업표시줄에는 **Gemini 모델 주간 한도(전체 한도)의 남은 %** 하나와 그 리셋 시각만 표시합니다.
+- 상세 카드에는 Gemini 모델 · Claude·GPT 모델(Antigravity 안의 다른 회사 모델) 각각의 **주간 · 5시간 한도**를 보여 줍니다(Antigravity 설정의 쿼터 화면과 같은 값).
+- 주간 한도를 알려 주지 않는 이전 Antigravity에서는 5시간 한도(가장 많이 쓴 모델 기준)를 대신 표시합니다.
+- 이 PC에서 실행 중인 Antigravity 로컬 서버(`127.0.0.1`, hub 데몬 포함)에 먼저 물어보고, 데스크톱 앱이 꺼져 있으면 로컬 `agy` CLI(`agy usage --json`, 토큰 소모 0)로 조회합니다.
 
 ## Kimi 표시에 대해
 
-- Kimi Code의 사용량과 같은 값입니다. 위 막대 = 5시간 한도, 아래 막대 = 월간 전체 한도, 리셋 = 각 한도 초기화 시각
+- Kimi Code의 사용량과 같은 값입니다. 앞 숫자 = 5시간 한도, 뒤 숫자 = 월간 전체 한도, 리셋 = 각 한도 초기화 시각입니다.
 - **항상 갱신하려면**: 설정 → `Kimi 로그인` → `로그인…`을 누르고 열린 브라우저에서 승인합니다. 바가 자기 로그인(Kimi Code와 별개)을 갖고 15분마다 직접 갱신하므로 Kimi Code를 꺼도 계속 최신 값이 나옵니다. 이 로그인은 `%APPDATA%\AIUsageBar\kimi-auth.dat`에 Windows 사용자 암호화(DPAPI)로 저장되고, `auth.kimi.ai`(갱신)와 `api.kimi.ai`(조회)에만 보냅니다. Kimi Code의 로그인 파일은 건드리지 않습니다. 설정에서 `로그아웃`하면 파일이 지워집니다.
 - 바 전용 로그인이 없으면 Kimi Code가 저장한 로그인 토큰을 읽기만 합니다(갱신하지 않음). 이 토큰은 15분마다 Kimi Code가 직접 갱신하므로, Kimi Code가 꺼져 있으면 마지막 값을 흐리게 보여 주고 Kimi Code를 켜면 바로 다시 조회합니다.
 
@@ -91,13 +93,13 @@ Windows 작업표시줄 맨 왼쪽에 **Claude · Codex · Grok·Cursor · Gemin
 
 ## 설정
 
-오른쪽 클릭 → 설정. `%APPDATA%\AIUsageBar\settings.json`에 저장됩니다.
+오른쪽 클릭 → 설정. 왼쪽에 **표시할 AI 서비스** 스위치, 오른쪽에 작업표시줄·바탕화면 카드·일반 설정이 있습니다. `%APPDATA%\AIUsageBar\settings.json`에 저장됩니다.
 
 | 항목 | 기본값 |
 |---|---|
 | 갱신 주기(초) | 120 (최소 60) |
 | Grok 주간 예산($) | 0 (구독 한도를 못 읽을 때만 사용) |
-| 표시할 서비스 (Claude·Codex·Grok·Cursor·Gemini·Kimi·OpenCode Go·PC 상태) | 모두 |
+| 표시할 서비스 (Claude·Codex·Grok·Cursor·Gemini·Kimi·OpenCode Go·PC 상태) — 설정 창 또는 우클릭 → 표시할 서비스 | 모두 |
 | 작업표시줄에 리셋 시각 표시 | 켜짐 |
 | Windows 시작 시 실행 | 설치 시 선택 (작업 스케줄러의 로그온 작업 `AIUsageBar`로 등록해 로그인 직후 바로 시작) |
 
@@ -122,6 +124,8 @@ pwsh ./build.ps1                      # 테스트 → 빌드 → dist\AIUsageBar
 ```
 
 필요: .NET SDK 8 이상 (net48 대상 빌드), Inno Setup 6.
+
+서체: [Pretendard](https://github.com/orioncactus/pretendard)(SEED의 Windows 서체, OFL)가 설치돼 있으면 쓰고, 없으면 맑은 고딕으로 표시합니다.
 
 ## 라이선스
 

@@ -108,7 +108,7 @@ namespace AIUsageBar.Tests
                 var found = false;
                 for (var y = 0; y < bmp.Height && !found; y++)
                     for (var x = 0; x < bmp.Width; x++)
-                        if (bmp.GetPixel(x, y).ToArgb() == AppleStyle.Accent.ToArgb()) { found = true; break; }
+                        if (bmp.GetPixel(x, y).ToArgb() == SeedStyle.Accent.ToArgb()) { found = true; break; }
                 Assert.True(found);
             }
         }

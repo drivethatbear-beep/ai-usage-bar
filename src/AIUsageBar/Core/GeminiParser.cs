@@ -5,10 +5,11 @@ using System.Globalization;
 namespace AIUsageBar.Core
 {
     /// <summary>
-    /// Maps Antigravity's GetUserStatus to a ServiceUsage. Each model carries a quota (remaining fraction and reset
-    /// time); models share pools, so the Gemini models become one window ("GEM") and the other providers' models
-    /// offered in Antigravity (Claude, GPT-OSS) another ("3P"), each showing its tightest model. The bar shows only
-    /// the Gemini pool, the card both.
+    /// Maps Antigravity's quota to a ServiceUsage. Models share two pools, the Gemini models and the other providers'
+    /// models offered in Antigravity (Claude, GPT-OSS), and each pool has a weekly limit and a 5-hour limit.
+    /// RetrieveUserQuotaSummary gives both limits per pool: "GEM"/"3P" weekly, "GEM5"/"3P5" 5-hour. GetUserStatus
+    /// only gives each model's 5-hour quota, so on its own it yields "GEM5"/"3P5" (the tightest model per pool).
+    /// The bar shows the Gemini weekly limit (the 5-hour one when that is all there is), the card every window.
     /// </summary>
     internal static class GeminiParser
     {
@@ -29,26 +30,35 @@ namespace AIUsageBar.Core
                 foreach (var m in models)
                 {
                     if (!(Json.Get(m, "quotaInfo") is Dictionary<string, object> quota)) continue;
-                    var w = WindowFrom(quota, "remainingFraction", "resetTime");
-                    if (IsGemini(m)) gemini = Tighter(gemini, w, "GEM");
-                    else other = Tighter(other, w, "3P");
+                    // Protobuf JSON omits zero values: no fraction next to a quota means none is left.
+                    var remaining = Math.Max(0, Math.Min(1, Json.Num(Json.Get(quota, "remainingFraction")) ?? 0));
+                    var w = new UsageWindow { UsedPercent = (1 - remaining) * 100, ResetsAt = Time(Json.Str(Json.Get(quota, "resetTime"))) };
+                    if (IsGemini(m)) gemini = Tighter(gemini, w, "GEM5");
+                    else other = Tighter(other, w, "3P5");
                 }
             if (gemini != null) u.Windows.Add(gemini);
             if (other != null) u.Windows.Add(other);
             return u;
         }
 
-        /// <summary>Maps Antigravity's <c>RetrieveUserQuotaSummary</c> (5-hour + weekly buckets) to a ServiceUsage.</summary>
-        public static ServiceUsage ParseSummary(string json, string plan, DateTimeOffset now)
+        /// <summary>
+        /// The windows in RetrieveUserQuotaSummary, ordered Gemini weekly, Gemini 5-hour, Claude·GPT weekly, Claude·GPT
+        /// 5-hour. Empty when the response has no bucket this app knows (an older Antigravity, a changed format).
+        /// </summary>
+        public static List<UsageWindow> ParseSummary(string json)
         {
             Dictionary<string, object> root;
             try { root = Json.Parse(json) as Dictionary<string, object>; }
-            catch (FormatException) { return null; }
-            if (!(Json.Get(root, "response.groups") is List<object> groups)) return null;
-            return ParseGroups(groups, plan, now, camelCase: true);
+            catch (FormatException) { return new List<UsageWindow>(); }
+            return Json.Get(root, "response.groups") is List<object> groups
+                ? ParseGroupWindows(groups, camelCase: true)
+                : new List<UsageWindow>();
         }
 
-        /// <summary>Maps <c>agy -p "/usage" --output-format json</c> output to a ServiceUsage when desktop Antigravity is closed.</summary>
+        /// <summary>
+        /// Maps <c>agy usage --json</c> (or <c>agy -p "/usage" --output-format json</c>) output to a ServiceUsage when
+        /// the Antigravity desktop app is closed.
+        /// </summary>
         public static ServiceUsage ParseCli(string json, DateTimeOffset now)
         {
             Dictionary<string, object> root;
@@ -56,72 +66,58 @@ namespace AIUsageBar.Core
             catch (FormatException) { return null; }
             if (root == null || Json.Str(Json.Get(root, "status")) != "SUCCESS") return null;
             if (!(Json.Get(root, "command.data.groups") is List<object> groups)) return null;
-            return ParseGroups(groups, null, now, camelCase: false);
+            var windows = ParseGroupWindows(groups, camelCase: false);
+            if (windows.Count == 0) return null;
+            return new ServiceUsage
+            {
+                Service = "Gemini",
+                Tag = "GM",
+                Status = ServiceStatus.Ok,
+                Windows = windows,
+                LastSuccess = now,
+            };
         }
 
-        private static ServiceUsage ParseGroups(List<object> groups, string plan, DateTimeOffset now, bool camelCase)
+        private static List<UsageWindow> ParseGroupWindows(List<object> groups, bool camelCase)
         {
             var nameKey = camelCase ? "displayName" : "name";
             var idKey = camelCase ? "bucketId" : "id";
             var fracKey = camelCase ? "remainingFraction" : "remaining_fraction";
             var resetKey = camelCase ? "resetTime" : "reset_time";
 
-            UsageWindow gem5h = null, gemWk = null, gemOther = null, thirdParty = null;
+            var found = new List<UsageWindow>();
             foreach (var g in groups)
             {
-                var groupIsGemini = (Json.Str(Json.Get(g, nameKey)) ?? "").StartsWith("Gemini", StringComparison.OrdinalIgnoreCase);
                 if (!(Json.Get(g, "buckets") is List<object> buckets)) continue;
+                var groupName = Json.Str(Json.Get(g, nameKey)) ?? "";
                 foreach (var b in buckets)
                 {
-                    if (!(b is Dictionary<string, object> bucket)) continue;
-                    var w = WindowFrom(bucket, fracKey, resetKey);
-                    var id = Json.Str(Json.Get(bucket, idKey)) ?? "";
-                    var win = Json.Str(Json.Get(bucket, "window")) ?? "";
-                    if (groupIsGemini || id.StartsWith("gemini", StringComparison.OrdinalIgnoreCase))
+                    var id = Json.Str(Json.Get(b, idKey)) ?? "";
+                    var gemini = id.StartsWith("gemini", StringComparison.OrdinalIgnoreCase) ||
+                                 groupName.StartsWith("Gemini", StringComparison.OrdinalIgnoreCase);
+                    string label;
+                    switch (Json.Str(Json.Get(b, "window")))
                     {
-                        if (IsFiveHour(win, id)) gem5h = Tighter(gem5h, w, "5H");
-                        else if (IsWeekly(win, id)) gemWk = Tighter(gemWk, w, "WK");
-                        else gemOther = Tighter(gemOther, w, "GEM");
+                        case "weekly": label = gemini ? "GEM" : "3P"; break;
+                        case "5h": label = gemini ? "GEM5" : "3P5"; break;
+                        default: continue;
                     }
-                    else
-                    {
-                        thirdParty = Tighter(thirdParty, w, "3P");
-                    }
+                    if (found.Exists(w => w.Label == label)) continue;
+                    // Protobuf JSON omits zero values: no fraction means none is left.
+                    var remaining = Math.Max(0, Math.Min(1, Json.Num(Json.Get(b, fracKey)) ?? 0));
+                    found.Add(new UsageWindow { Label = label, UsedPercent = (1 - remaining) * 100, ResetsAt = Time(Json.Str(Json.Get(b, resetKey))) });
                 }
             }
-            if (gem5h == null && gemWk == null && gemOther == null && thirdParty == null) return null;
-
-            var u = new ServiceUsage
-            {
-                Service = "Gemini",
-                Tag = "GM",
-                Status = ServiceStatus.Ok,
-                Plan = plan,
-                LastSuccess = now,
-            };
-            if (gem5h != null) u.Windows.Add(gem5h);
-            if (gemWk != null) u.Windows.Add(gemWk);
-            if (gem5h == null && gemWk == null && gemOther != null) u.Windows.Add(gemOther);
-            if (thirdParty != null) u.Windows.Add(thirdParty);
-            return u;
+            found.Sort((a, b) => Order(a.Label).CompareTo(Order(b.Label)));
+            return found;
         }
 
-        private static bool IsFiveHour(string window, string id) =>
-            window.Equals("5h", StringComparison.OrdinalIgnoreCase) || id.EndsWith("-5h", StringComparison.OrdinalIgnoreCase);
+        private static int Order(string label) => Array.IndexOf(new[] { "GEM", "GEM5", "3P", "3P5" }, label);
 
-        private static bool IsWeekly(string window, string id) =>
-            window.Equals("weekly", StringComparison.OrdinalIgnoreCase) || id.EndsWith("-weekly", StringComparison.OrdinalIgnoreCase);
-
-        private static UsageWindow WindowFrom(Dictionary<string, object> quota, string fractionKey, string resetKey)
-        {
-            // Protobuf JSON omits zero values: no fraction next to a quota means none is left.
-            var remaining = Math.Max(0, Math.Min(1, Json.Num(Json.Get(quota, fractionKey)) ?? 0));
-            DateTimeOffset? reset = null;
-            var text = Json.Str(Json.Get(quota, resetKey));
-            if (text != null && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var r))
-                reset = r;
-            return new UsageWindow { UsedPercent = (1 - remaining) * 100, ResetsAt = reset };
-        }
+        private static DateTimeOffset? Time(string text) =>
+            text != null && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var r) && r > DateTimeOffset.FromUnixTimeSeconds(0)
+                ? r
+                : (DateTimeOffset?)null;
 
         private static bool IsGemini(object model)
         {

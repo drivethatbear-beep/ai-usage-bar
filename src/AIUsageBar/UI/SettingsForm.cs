@@ -3,31 +3,34 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Net.Http;
 using System.Threading;
-using System.Threading.Tasks;
 using System.Windows.Forms;
 using AIUsageBar.Providers;
 
 namespace AIUsageBar.UI
 {
+    /// <summary>
+    /// Settings in SEED Design style: white sections on the grey basement, list rows with switches, the services
+    /// to show on the left (each with its colour) and the bar, desktop-card and general options on the right.
+    /// </summary>
     internal sealed class SettingsForm : Form
     {
-        private readonly NumericUpDown _refresh = new NumericUpDown { Minimum = Settings.MinRefreshSeconds, Maximum = 3600, Increment = 30, Width = 90 };
-        private readonly NumericUpDown _budget = new NumericUpDown { Minimum = 0, Maximum = 100000, DecimalPlaces = 2, Increment = 5, Width = 90 };
-        private readonly CheckBox _claude = new CheckBox { Text = "Claude 표시", AutoSize = true };
-        private readonly CheckBox _codex = new CheckBox { Text = "Codex 표시", AutoSize = true };
-        private readonly CheckBox _grok = new CheckBox { Text = "Grok · Cursor 표시 (통합 요금제는 한도 공유)", AutoSize = true };
-        private readonly CheckBox _opencode = new CheckBox { Text = "OpenCode Go 표시", AutoSize = true };
-        private readonly CheckBox _gemini = new CheckBox { Text = "Gemini 표시 (Antigravity · agy)", AutoSize = true };
-        private readonly CheckBox _kimi = new CheckBox { Text = "Kimi 표시", AutoSize = true };
-        private readonly CheckBox _system = new CheckBox { Text = "PC 상태 표시 (CPU · 메모리 · 온도)", AutoSize = true };
-        private readonly CheckBox _pin = new CheckBox { Text = "상세 카드를 바탕화면에 띄워두기", AutoSize = true };
-        private readonly CheckBox _pinTop = new CheckBox { Text = "바탕화면 카드를 항상 위에 표시", AutoSize = true };
-        private readonly NumericUpDown _cardScale = new NumericUpDown { Minimum = 50, Maximum = 150, Increment = 10, Width = 90 };
+        private readonly NumericUpDown _refresh = new NumericUpDown { Minimum = Settings.MinRefreshSeconds, Maximum = 3600, Increment = 30 };
+        private readonly NumericUpDown _budget = new NumericUpDown { Minimum = 0, Maximum = 100000, DecimalPlaces = 2, Increment = 5 };
+        private readonly NumericUpDown _cardScale = new NumericUpDown { Minimum = 50, Maximum = 150, Increment = 10 };
+        private readonly SeedSwitchRow _claude = new SeedSwitchRow("Claude", "5시간 · 주간 한도", SeedStyle.Claude);
+        private readonly SeedSwitchRow _codex = new SeedSwitchRow("Codex", "주간 한도 · 크레딧", SeedStyle.Codex);
+        private readonly SeedSwitchRow _grok = new SeedSwitchRow("Grok · Cursor", "통합 요금제는 한도 공유", SeedUi.Fg);
+        private readonly SeedSwitchRow _gemini = new SeedSwitchRow("Gemini", "Antigravity 데스크톱 · agy CLI", SeedStyle.Gemini);
+        private readonly SeedSwitchRow _kimi = new SeedSwitchRow("Kimi", "5시간 · 월간 한도", SeedStyle.Kimi);
+        private readonly SeedSwitchRow _opencode = new SeedSwitchRow("OpenCode Go", "5시간 · 주간 · 월간 한도", SeedStyle.OpenCode);
+        private readonly SeedSwitchRow _system = new SeedSwitchRow("PC 상태", "CPU · 메모리 · 그래픽카드 · 온도", SeedStyle.Accent);
+        private readonly SeedSwitchRow _reset = new SeedSwitchRow("작업표시줄에 리셋 시각 표시", "공간이 모자라면 자동으로 숨김");
+        private readonly SeedSwitchRow _pin = new SeedSwitchRow("상세 카드를 바탕화면에 띄워두기");
+        private readonly SeedSwitchRow _pinTop = new SeedSwitchRow("바탕화면 카드를 항상 위에 표시");
+        private readonly SeedSwitchRow _startup = new SeedSwitchRow("Windows 시작 시 실행");
+        private readonly Label _kimiStatus = new Label { AutoSize = true, Font = SeedUi.Font(9f), ForeColor = SeedUi.FgMuted, Margin = new Padding(0, 2, 0, 0) };
+        private readonly SeedButton _kimiButton = new SeedButton("로그인…", solid: false) { Margin = new Padding(8, 0, 16, 0) };
         private readonly Settings _orig;
-        private readonly CheckBox _reset = new CheckBox { Text = "작업표시줄에 리셋 시각 표시", AutoSize = true };
-        private readonly CheckBox _startup = new CheckBox { Text = "Windows 시작 시 실행", AutoSize = true };
-        private readonly Label _kimiStatus = new Label { AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(6, 6, 0, 0) };
-        private readonly Button _kimiButton = new Button { AutoSize = true };
         private readonly KimiAuth _kimiAuth;
         private CancellationTokenSource _kimiLogin;
 
@@ -41,7 +44,10 @@ namespace AIUsageBar.UI
             _orig = s;
             _kimiAuth = kimiAuth;
             Text = "AI Usage Bar 설정";
-            Font = new Font("Malgun Gothic", 9f);
+            Font = SeedUi.Font(10f);
+            BackColor = SeedUi.Basement;
+            // Sizes below are at 96 dpi; WinForms scales them (and the switch rows) to the display on load.
+            AutoScaleDimensions = new SizeF(96f, 96f);
             AutoScaleMode = AutoScaleMode.Dpi;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = MinimizeBox = false;
@@ -50,10 +56,10 @@ namespace AIUsageBar.UI
             TopMost = true;
             AutoSize = true;
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            Padding = new Padding(12);
 
             _refresh.Value = Math.Max(_refresh.Minimum, Math.Min(_refresh.Maximum, s.RefreshSeconds));
             _budget.Value = (decimal)Math.Min((double)_budget.Maximum, s.GrokWeeklyBudgetUsd);
+            _cardScale.Value = (decimal)Math.Round(Math.Max(0.5, Math.Min(1.5, s.DesktopCardScale)) * 100);
             _claude.Checked = s.ShowClaude;
             _codex.Checked = s.ShowCodex;
             _grok.Checked = s.ShowGrok;
@@ -63,52 +69,60 @@ namespace AIUsageBar.UI
             _system.Checked = s.ShowSystem;
             _pin.Checked = s.PinCardOnDesktop;
             _pinTop.Checked = s.DesktopCardTopMost;
-            _cardScale.Value = (decimal)Math.Round(Math.Max(0.5, Math.Min(1.5, s.DesktopCardScale)) * 100);
             _reset.Checked = s.ShowResetOnBar;
             _startup.Checked = Startup.IsEnabled();
 
-            var grid = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Fill };
-            void Row(string label, Control c, string hint = null)
-            {
-                grid.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 8, 12, 4) });
-                var cell = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 4, 0, 4) };
-                cell.Controls.Add(c);
-                if (hint != null) cell.Controls.Add(new Label { Text = hint, AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(6, 6, 0, 0) });
-                grid.Controls.Add(cell);
-            }
-            Row("갱신 주기(초)", _refresh, "60~3600, Claude·Codex 조회 간격");
-            Row("바탕화면 카드 크기(%)", _cardScale, "카드 위에서 Ctrl + 휠로도 조절");
-            Row("Grok 주간 예산($)", _budget, "구독 한도를 못 읽을 때만 사용, 0이면 금액만 표시");
-            if (_kimiAuth != null)
-            {
-                var kimiCell = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 4, 0, 4) };
-                kimiCell.Controls.Add(_kimiButton);
-                kimiCell.Controls.Add(_kimiStatus);
-                grid.Controls.Add(new Label { Text = "Kimi 로그인", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 8, 12, 4) });
-                grid.Controls.Add(kimiCell);
-                _kimiButton.Click += OnKimiButton;
-                FormClosed += (o, e) => _kimiLogin?.Cancel();
-                ShowKimiState();
-            }
-            var checks = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, Margin = new Padding(0, 8, 0, 0) };
-            checks.Controls.AddRange(new Control[] { _claude, _codex, _grok, _gemini, _kimi, _opencode, _system, _reset, _pin, _pinTop, _startup });
-            grid.Controls.Add(new Label { Text = "표시", AutoSize = true, Margin = new Padding(0, 10, 12, 4) });
-            grid.Controls.Add(checks);
+            var services = Section("표시할 AI 서비스", "끈 서비스는 작업표시줄·카드에서 빠지고 조회도 멈춥니다",
+                _claude, _codex, _grok, _gemini, _kimi, _opencode, _system);
+            var bar = Section("작업표시줄", null, _reset, NumberRow("갱신 주기", "초 · 60~3600", _refresh));
+            var card = Section("바탕화면 카드", null, _pin, _pinTop, NumberRow("크기", "% · 카드 위에서 Ctrl + 휠", _cardScale));
+            var generalRows = _kimiAuth == null
+                ? new Control[] { _startup, NumberRow("Grok 주간 예산", "$ · 구독 한도를 못 읽을 때만", _budget) }
+                : new Control[] { _startup, NumberRow("Grok 주간 예산", "$ · 구독 한도를 못 읽을 때만", _budget), KimiLoginRow() };
+            var general = Section("일반", null, generalRows);
 
-            var save = new Button { Text = "저장", DialogResult = DialogResult.OK, AutoSize = true };
-            var cancel = new Button { Text = "취소", DialogResult = DialogResult.Cancel, AutoSize = true };
-            var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Dock = DockStyle.Bottom, Margin = new Padding(0, 12, 0, 0) };
-            buttons.Controls.Add(cancel);
+            var left = Column(services);
+            var right = Column(bar, card, general);
+            var columns = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Margin = Padding.Empty, BackColor = SeedUi.Basement };
+            columns.Controls.Add(left);
+            columns.Controls.Add(right);
+
+            var save = new SeedButton("저장", solid: true) { DialogResult = DialogResult.OK, Margin = new Padding(8, 0, 0, 0) };
+            var cancel = new SeedButton("취소", solid: false) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
+            save.Size = save.GetPreferredSize(Size.Empty);
+            cancel.Size = cancel.GetPreferredSize(Size.Empty);
+            var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Dock = DockStyle.Fill, BackColor = SeedUi.Layer, Padding = new Padding(16, 12, 16, 12), Margin = new Padding(0, 8, 0, 0) };
             buttons.Controls.Add(save);
+            buttons.Controls.Add(cancel);
             AcceptButton = save;
             CancelButton = cancel;
 
-            var root = new TableLayoutPanel { ColumnCount = 1, AutoSize = true, Dock = DockStyle.Fill };
-            root.Controls.Add(grid);
+            var root = new TableLayoutPanel { ColumnCount = 1, AutoSize = true, Margin = Padding.Empty, Padding = new Padding(0, 8, 0, 0), BackColor = SeedUi.Basement };
+            root.Controls.Add(columns);
             root.Controls.Add(buttons);
             Controls.Add(root);
 
             save.Click += (o, e) => Result = BuildResult();
+        }
+
+        private Control KimiLoginRow()
+        {
+            _kimiButton.Click += OnKimiButton;
+            FormClosed += (o, e) => _kimiLogin?.Cancel();
+            ShowKimiState();
+            _kimiButton.Size = _kimiButton.GetPreferredSize(Size.Empty);
+            _kimiButton.Anchor = AnchorStyles.Right;
+
+            var row = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, AutoSize = true, BackColor = SeedUi.Layer, Margin = Padding.Empty, Padding = new Padding(0, 8, 0, 8) };
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            var text = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(16, 0, 0, 0), BackColor = SeedUi.Layer };
+            text.Controls.Add(new Label { Text = "Kimi 로그인", AutoSize = true, Font = SeedUi.Font(10.5f, 500), ForeColor = SeedUi.Fg, Margin = Padding.Empty });
+            text.Controls.Add(_kimiStatus);
+            row.Controls.Add(text, 0, 0);
+            row.Controls.Add(_kimiButton, 1, 0);
+            row.MinimumSize = new Size(SeedSwitchRow.LogicalWidth, 0);
+            return row;
         }
 
         private void ShowKimiState()
@@ -121,8 +135,9 @@ namespace AIUsageBar.UI
             else
             {
                 _kimiButton.Text = "로그인…";
-                _kimiStatus.Text = "로그인하면 Kimi Code를 꺼도 계속 갱신 (Kimi Code 로그인은 그대로)";
+                _kimiStatus.Text = "로그인하면 Kimi Code를 꺼도 계속 갱신";
             }
+            _kimiButton.Invalidate();
         }
 
         private async void OnKimiButton(object sender, EventArgs e)
@@ -142,11 +157,12 @@ namespace AIUsageBar.UI
 
             var cts = _kimiLogin = new CancellationTokenSource();
             _kimiButton.Text = "취소";
+            _kimiButton.Invalidate();
             _kimiStatus.Text = "Kimi에 연결하는 중…";
             try
             {
                 var dc = await _kimiAuth.StartLoginAsync(cts.Token);
-                _kimiStatus.Text = "브라우저에서 승인해 주세요 · 코드 " + dc.UserCode;
+                _kimiStatus.Text = "브라우저에서 승인 · 코드 " + dc.UserCode;
                 try { Process.Start(new ProcessStartInfo(dc.VerificationUri) { UseShellExecute = true }); }
                 catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException) { }
                 var done = await _kimiAuth.CompleteLoginAsync(dc, cts.Token);
@@ -167,8 +183,51 @@ namespace AIUsageBar.UI
                 Program.Log(ex);
                 if (IsDisposed) return;
                 ShowKimiState();
-                _kimiStatus.Text = "Kimi에 연결하지 못했어요 · 인터넷 연결을 확인해 주세요";
+                _kimiStatus.Text = "Kimi 연결 실패 · 인터넷을 확인해 주세요";
             }
+        }
+
+        /// <summary>A white SEED layer: bold header, optional muted note, then the rows.</summary>
+        private static Control Section(string title, string note, params Control[] rows)
+        {
+            var p = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, BackColor = SeedUi.Layer, Margin = new Padding(0, 0, 0, 8), Padding = new Padding(0, 16, 0, 8) };
+            p.Controls.Add(new Label { Text = title, AutoSize = true, Font = SeedUi.Font(12.5f, 700), ForeColor = SeedUi.Fg, Margin = new Padding(16, 0, 16, note == null ? 6 : 2) });
+            if (note != null)
+                p.Controls.Add(new Label { Text = note, AutoSize = true, Font = SeedUi.Font(9f), ForeColor = SeedUi.FgMuted, Margin = new Padding(16, 0, 16, 6) });
+            foreach (var r in rows)
+            {
+                if (r is SeedSwitchRow sw) sw.Size = sw.GetPreferredSize(Size.Empty);
+                p.Controls.Add(r);
+            }
+            return p;
+        }
+
+        private static Control Column(params Control[] sections)
+        {
+            var c = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, BackColor = SeedUi.Basement, Margin = new Padding(0, 0, 8, 0) };
+            c.Controls.AddRange(sections);
+            return c;
+        }
+
+        /// <summary>A list row with a number box as its suffix.</summary>
+        private static Control NumberRow(string title, string detail, NumericUpDown n)
+        {
+            n.Font = SeedUi.Font(10.5f, 500);
+            n.BorderStyle = BorderStyle.FixedSingle;
+            n.TextAlign = HorizontalAlignment.Right;
+            n.Width = 96;
+            n.Anchor = AnchorStyles.Right;
+            n.Margin = new Padding(8, 0, 16, 0);
+            var row = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, AutoSize = true, BackColor = SeedUi.Layer, Margin = Padding.Empty, Padding = new Padding(0, 8, 0, 8) };
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            var text = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(16, 0, 0, 0), BackColor = SeedUi.Layer };
+            text.Controls.Add(new Label { Text = title, AutoSize = true, Font = SeedUi.Font(10.5f, 500), ForeColor = SeedUi.Fg, Margin = Padding.Empty });
+            text.Controls.Add(new Label { Text = detail, AutoSize = true, Font = SeedUi.Font(9f), ForeColor = SeedUi.FgMuted, Margin = new Padding(0, 2, 0, 0) });
+            row.Controls.Add(text, 0, 0);
+            row.Controls.Add(n, 1, 0);
+            row.MinimumSize = new Size(SeedSwitchRow.LogicalWidth, 0);
+            return row;
         }
 
         internal Settings BuildResult() => new Settings

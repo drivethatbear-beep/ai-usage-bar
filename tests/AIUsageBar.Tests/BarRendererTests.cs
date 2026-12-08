@@ -12,7 +12,7 @@ namespace AIUsageBar.Tests
     public class BarRendererTests
     {
         private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-01T10:00:00Z");
-        private static readonly AppleStyle Style = AppleStyle.For(true);
+        private static readonly SeedStyle Style = SeedStyle.For(true);
 
         private static ServiceUsage Svc(string tag, ServiceStatus st, DateTimeOffset last, params UsageWindow[] w)
         {
@@ -74,8 +74,8 @@ namespace AIUsageBar.Tests
         [Fact]
         public void Rings_Take_Service_Colour()
         {
-            using (var named = Draw(One(10, Now), false)) Assert.True(Count(named, AppleStyle.Claude) > 0);
-            using (var bare = Draw(One(10, Now), false, names: false)) Assert.True(Count(bare, AppleStyle.Claude) > 0);
+            using (var named = Draw(One(10, Now), false)) Assert.True(Count(named, SeedStyle.Claude) > 0);
+            using (var bare = Draw(One(10, Now), false, names: false)) Assert.True(Count(bare, SeedStyle.Claude) > 0);
         }
 
         [Fact]
