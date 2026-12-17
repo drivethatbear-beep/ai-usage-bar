@@ -1,0 +1,19 @@
+scripts:
+  # Same command on Windows, macOS and the Linux environment: finds or installs
+  # a .NET SDK, then restores and builds AIUsageBar.sln.
+  setup: node scripts/setup.mjs
+
+environmentRecipes:
+  # Persistent Linux host (Debian, user coder) reached over SSH. Orca dials it
+  # directly and creates each workspace as a linked worktree of the primary
+  # checkout in projectRoot (scripts/orca-vm/bear-nas-state.json).
+  - id: bear-nas
+    name: bear-nas (SSH)
+    # Windows desktop launcher (Orca runs it through cmd.exe, so backslashes);
+    # it runs bear-nas-create.mjs with node.
+    create: .\scripts\orca-vm\bear-nas-create.cmd
+    # Nothing is provisioned per workspace, so there is nothing to tear down;
+    # Orca removes its own worktree and SSH relay on delete.
+    destroy: none
+    timeoutSeconds:
+      create: 600

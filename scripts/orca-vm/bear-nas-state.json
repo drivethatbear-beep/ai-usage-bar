@@ -1,0 +1,7 @@
+{
+  "sshHost": "bear-nas",
+  "label": "bear-nas",
+  "repoUrl": "https://github.com/drivethatbear-beep/ai-usage-bar.git",
+  "repoRef": "main",
+  "projectRoot": "/home/coder/orca-workspaces/ai-usage-bar"
+}
