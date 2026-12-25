@@ -351,7 +351,7 @@ namespace AIUsageBar.UI
                     ? new Point(_settings.DesktopCardX.Value, _settings.DesktopCardY.Value)
                     : (Point?)null;
                 _desk.SetTopMost(_settings.DesktopCardTopMost);
-                _desk.Render(CardSections(items), CardContent.UpdatedText(items), (_desk.MonitorScale() ?? _dpiScale) * (float)_settings.DesktopCardScale, _light, saved);
+                _desk.Render(CardSections(items), CardContent.UpdatedText(items), _desk.MonitorScale() ?? _dpiScale, (float)_settings.DesktopCardScale, _light, saved);
             }
             catch (Exception ex)
             {

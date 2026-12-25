@@ -48,8 +48,17 @@ namespace AIUsageBar.UI
         /// <summary>
         /// A renderer whose card suits the screen: one column at the display scale if that stays within half the
         /// work area's height, else two columns, slightly smaller. Whatever happens, the card fits the work area.
+        /// <paramref name="zoom"/> is the user's own size on top of that (1 = the fitted size).
         /// </summary>
-        public static CardRenderer Fit(List<CardSection> sections, float scale, bool light, bool backdrop, Size workArea)
+        public static CardRenderer Fit(List<CardSection> sections, float scale, bool light, bool backdrop, Size workArea, float zoom = 1f)
+        {
+            var fit = FitScreen(sections, scale, light, backdrop, workArea);
+            if (zoom == 1f) return fit;
+            using (fit)
+                return ShrinkToFit(sections, fit._s * zoom, light, backdrop, workArea, fit.Columns);
+        }
+
+        private static CardRenderer FitScreen(List<CardSection> sections, float scale, bool light, bool backdrop, Size workArea)
         {
             foreach (var (columns, factor) in new[] { (1, 1f), (1, 0.9f), (2, 1f), (2, 0.9f), (2, 0.8f) })
             {
@@ -58,9 +67,15 @@ namespace AIUsageBar.UI
                 if (size.Width <= workArea.Width && size.Height <= workArea.Height * MaxHeightShare) return r;
                 r.Dispose();
             }
-            for (var s = scale * 0.75f; ; s *= 0.95f)
+            return ShrinkToFit(sections, scale * 0.75f, light, backdrop, workArea, 2);
+        }
+
+        /// <summary>The largest card from <paramref name="scale"/> down that stays inside the work area.</summary>
+        private static CardRenderer ShrinkToFit(List<CardSection> sections, float scale, bool light, bool backdrop, Size workArea, int columns)
+        {
+            for (var s = scale; ; s *= 0.95f)
             {
-                var r = new CardRenderer(s, light) { Backdrop = backdrop, Columns = 2 };
+                var r = new CardRenderer(s, light) { Backdrop = backdrop, Columns = columns };
                 var size = r.Measure(sections);
                 if (s <= 0.5f || (size.Width <= workArea.Width && size.Height <= workArea.Height * 0.95)) return r;
                 r.Dispose();

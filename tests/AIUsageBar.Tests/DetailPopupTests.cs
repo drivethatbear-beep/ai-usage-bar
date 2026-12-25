@@ -40,6 +40,25 @@ namespace AIUsageBar.Tests
                 }
         }
 
+        [Theory]
+        [InlineData(3270, 2084, 2f)]
+        [InlineData(1366, 720, 1f)]
+        public void Zoom_Is_Relative_To_The_Fitted_Size_And_Stays_On_Screen(int w, int h, float scale)
+        {
+            var list = Sections(1, 1, 4, 3, 2);
+            var area = new Size(w, h);
+            using (var fit = CardRenderer.Fit(list, scale, true, true, area))
+            using (var big = CardRenderer.Fit(list, scale, true, true, area, 1.5f))
+            using (var small = CardRenderer.Fit(list, scale, true, true, area, 0.7f))
+            {
+                Assert.True(big.Measure(list).Height > fit.Measure(list).Height);
+                Assert.InRange(big.Measure(list).Height, 1, h);
+                Assert.InRange(big.Measure(list).Width, 1, w);
+                Assert.True(small.Measure(list).Height < fit.Measure(list).Height);
+                Assert.Equal(fit.Columns, big.Columns);
+            }
+        }
+
         [Fact]
         public void Short_Card_Keeps_One_Column_At_Full_Scale()
         {
@@ -48,6 +67,31 @@ namespace AIUsageBar.Tests
                 Assert.Equal(1, r.Columns);
                 Assert.Equal(760, r.Measure(Sections(1)).Width);
             }
+        }
+
+        [Fact]
+        public void Desktop_Card_Stays_In_Its_Corner_When_Its_Size_Changes()
+        {
+            Exception error = null;
+            var t = new Thread(() =>
+            {
+                try
+                {
+                    using (var c = new DesktopCard())
+                    {
+                        var wa = Screen.PrimaryScreen.WorkingArea;
+                        c.Render(Sections(1), "", 1f, 1.5f, true, null);
+                        c.Render(Sections(1), "", 1f, 0.7f, true, null);
+                        Assert.True(Native.GetWindowRect(c.Handle, out var r));
+                        Assert.Equal(new Point(wa.Right - 24, wa.Bottom - 24), new Point(r.Right, r.Bottom));
+                    }
+                }
+                catch (Exception ex) { error = ex; }
+            });
+            t.SetApartmentState(ApartmentState.STA);
+            t.Start();
+            t.Join();
+            if (error != null) throw error;
         }
 
         [Fact]

@@ -14,10 +14,11 @@ namespace AIUsageBar.UI
     /// </summary>
     internal sealed class DesktopCard : BackdropWindow
     {
-        private const int WM_NCHITTEST = 0x84, HTCAPTION = 2, WM_EXITSIZEMOVE = 0x232, WM_NCRBUTTONUP = 0xA5, WM_NCLBUTTONDBLCLK = 0xA3,
+        private const int WM_NCHITTEST = 0x84, HTCAPTION = 2, WM_ENTERSIZEMOVE = 0x231, WM_EXITSIZEMOVE = 0x232, WM_NCRBUTTONUP = 0xA5, WM_NCLBUTTONDBLCLK = 0xA3,
             WM_MOUSEWHEEL = 0x20A, MK_CONTROL = 0x8;
 
         private bool _topMost;
+        private bool _dragging;
 
         /// <summary>Raised after the user finishes dragging the card (screen position of its top-left).</summary>
         public event Action<Point> Moved;
@@ -92,15 +93,20 @@ namespace AIUsageBar.UI
                     Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
         }
 
-        /// <summary>Renders the card at <paramref name="saved"/> (or the default corner) and shows it.</summary>
-        public void Render(List<CardSection> sections, string updated, float scale, bool light, Point? saved)
+        /// <summary>
+        /// Renders the card at <paramref name="saved"/> (or the default corner) and shows it, fitted to the screen it
+        /// is on; <paramref name="zoom"/> is the user's size relative to that fit.
+        /// </summary>
+        public void Render(List<CardSection> sections, string updated, float scale, float zoom, bool light, Point? saved)
         {
             var backdrop = Prepare(light) != BackdropMode.Layered;
-            using (var r = new CardRenderer(scale, light) { Backdrop = backdrop })
+            // Outside a drag the saved spot (or the corner) rules, so a card that changes size does not drift.
+            var anchor = _dragging ? ActualPosition() ?? saved : saved;
+            var screen = Visible ? Screen.FromHandle(Handle) : anchor.HasValue ? Screen.FromPoint(anchor.Value) : Screen.PrimaryScreen;
+            using (var r = CardRenderer.Fit(sections, scale, light, backdrop, screen.WorkingArea.Size, zoom))
             {
                 var size = r.Measure(sections);
                 // Re-resolve on every render: the card grows as data arrives, so keep it inside the screen.
-                var anchor = ActualPosition() ?? saved;
                 var pos = ResolvePosition(anchor, size, Screen.AllScreens.Select(s => s.WorkingArea), Screen.PrimaryScreen.WorkingArea, 24);
                 var first = !Visible;
                 using (var bmp = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb))
@@ -129,8 +135,12 @@ namespace AIUsageBar.UI
                 case WM_NCRBUTTONUP:
                     MenuRequested?.Invoke(Cursor.Position);
                     return; // instead of the system menu
+                case WM_ENTERSIZEMOVE:
+                    _dragging = true;
+                    break;
                 case WM_EXITSIZEMOVE:
                     base.WndProc(ref m);
+                    _dragging = false;
                     Moved?.Invoke(ActualPosition() ?? Location);
                     return;
                 case WM_MOUSEWHEEL:
