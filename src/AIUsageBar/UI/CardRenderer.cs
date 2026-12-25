@@ -40,13 +40,42 @@ namespace AIUsageBar.UI
         /// <summary>True when the window supplies the frosted background, rounded corners and shadow.</summary>
         public bool Backdrop { get; set; }
 
+        /// <summary>1, or 2 to lay the modules out side by side when one column would be too tall for the screen.</summary>
+        public int Columns { get; set; } = 1;
+
+        private const double MaxHeightShare = 0.5; // of the work area, before the card stops shrinking for looks
+
+        /// <summary>
+        /// A renderer whose card suits the screen: one column at the display scale if that stays within half the
+        /// work area's height, else two columns, slightly smaller. Whatever happens, the card fits the work area.
+        /// </summary>
+        public static CardRenderer Fit(List<CardSection> sections, float scale, bool light, bool backdrop, Size workArea)
+        {
+            foreach (var (columns, factor) in new[] { (1, 1f), (1, 0.9f), (2, 1f), (2, 0.9f), (2, 0.8f) })
+            {
+                var r = new CardRenderer(scale * factor, light) { Backdrop = backdrop, Columns = columns };
+                var size = r.Measure(sections);
+                if (size.Width <= workArea.Width && size.Height <= workArea.Height * MaxHeightShare) return r;
+                r.Dispose();
+            }
+            for (var s = scale * 0.75f; ; s *= 0.95f)
+            {
+                var r = new CardRenderer(s, light) { Backdrop = backdrop, Columns = 2 };
+                var size = r.Measure(sections);
+                if (s <= 0.5f || (size.Width <= workArea.Width && size.Height <= workArea.Height * 0.95)) return r;
+                r.Dispose();
+            }
+        }
+
         private float S(float v) => v * _s;
+        private float ColumnWidth => S(Width - Pad * 2);
+        private float CardWidth => S(Pad * 2) + ColumnWidth * Columns + S(ModGap) * (Columns - 1);
         private float Margin => Backdrop ? 0 : S(Shadow);
 
         public Size Measure(List<CardSection> sections)
         {
             var h = Layout(null, sections, "");
-            return new Size((int)Math.Ceiling(S(Width) + Margin * 2), (int)Math.Ceiling(h + Margin * 2));
+            return new Size((int)Math.Ceiling(CardWidth + Margin * 2), (int)Math.Ceiling(h + Margin * 2));
         }
 
         public void Draw(Graphics g, List<CardSection> sections, string updated)
@@ -54,7 +83,7 @@ namespace AIUsageBar.UI
             Paint.Prepare(g);
             if (!Backdrop)
             {
-                var card = new RectangleF(Margin, Margin, S(Width), Layout(null, sections, updated));
+                var card = new RectangleF(Margin, Margin, CardWidth, Layout(null, sections, updated));
                 for (var i = 6; i >= 1; i--)
                 {
                     var grow = S(i * 2f);
@@ -74,7 +103,7 @@ namespace AIUsageBar.UI
         private float Layout(Graphics g, List<CardSection> sections, string updated)
         {
             var left = Margin + S(Pad);
-            var right = Margin + S(Width) - S(Pad);
+            var right = Margin + CardWidth - S(Pad);
             var y = Margin + S(Pad) + S(2);
 
             var title = Paint.Measure("AI 사용량", _title);
@@ -83,12 +112,14 @@ namespace AIUsageBar.UI
                 DrawTextRight(g, updated, _updated, _st.Secondary, right - S(4), y + title.Height - Paint.Measure(updated, _updated).Height);
             y += title.Height + S(10);
 
+            var bottoms = Enumerable.Repeat(y, Columns).ToArray();
             foreach (var s in sections)
             {
-                y = s.Tag == "PC" ? PcModules(g, s, left, right, y) : Module(g, s, left, right, y);
-                y += S(ModGap);
+                var c = Array.IndexOf(bottoms, bottoms.Min()); // each module goes under the shorter column
+                var x = left + c * (ColumnWidth + S(ModGap));
+                bottoms[c] = (s.Tag == "PC" ? PcModules(g, s, x, x + ColumnWidth, bottoms[c]) : Module(g, s, x, x + ColumnWidth, bottoms[c])) + S(ModGap);
             }
-            return y - S(ModGap) + S(Pad) - Margin;
+            return bottoms.Max() - S(ModGap) + S(Pad) - Margin;
         }
 
         private float Module(Graphics g, CardSection s, float left, float right, float top)
